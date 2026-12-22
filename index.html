@@ -1,0 +1,67 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>VideoNítido</title>
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+[hidden]{display:none!important}body{margin:0;background:#0f0f12;color:#eee;font:16px system-ui;padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));max-width:500px;margin:auto}
+input,select,button{width:100%;box-sizing:border-box;font:inherit;margin:6px 0 14px}
+button{padding:14px;border:0;border-radius:12px;background:#25d366;color:#000;font-weight:600}button:disabled{opacity:.4}
+video,progress{width:100%}video{max-height:45vh}
+</style></head><body>
+<h1>VideoNítido</h1>
+<input type="file" id="file" accept="video/*">
+<label>Nitidez<input type="range" id="sharp" min="0" max="1" step="0.1" value="0.5"></label>
+<label>Color natural<input type="range" id="col" min="0" max="1" step="0.1" value="0.5"></label>
+<label>Fotogramas<select id="fps"><option value="120">120 fps (no recomendado para estados)</option><option value="60" selected>60 fps</option><option value="30">30 fps (más calidad por cuadro)</option></select></label>
+<label>Bitrate<select id="br"><option value="3">3 Mbps (archivo ligero)</option><option value="5" selected>5 Mbps</option><option value="8">8 Mbps (archivo grande)</option></select></label>
+<button id="go" disabled>Mejorar video</button>
+<progress id="pg" max="1" value="0"></progress><p id="msg">Elige un video. Se usan los primeros 90 segundos.</p>
+<video id="out" controls playsinline hidden></video>
+<button id="share" hidden>Guardar o compartir</button>
+<script src="mb.js"></script>
+<script>
+const $=i=>document.getElementById(i);let result;
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+$('file').onchange=()=>{$('go').disabled=!$('file').files[0]};
+function sharpener(w,h,k,m){
+const c=document.createElement('canvas');c.width=w;c.height=h;
+const src=document.createElement('canvas');src.width=w;src.height=h;const s=src.getContext('2d');
+const g=c.getContext('webgl');if(!g)throw new Error('WebGL no disponible');
+const p=g.createProgram();
+for(const [t,code] of [[g.VERTEX_SHADER,'attribute vec2 a;varying vec2 u;void main(){u=vec2(a.x+1.,1.-a.y)/2.;gl_Position=vec4(a,0,1);}'],[g.FRAGMENT_SHADER,'precision mediump float;varying vec2 u;uniform sampler2D t;uniform vec2 d;uniform float k;uniform float m;void main(){vec3 o=texture2D(t,u).rgb;vec3 n=texture2D(t,u+vec2(d.x,0)).rgb+texture2D(t,u-vec2(d.x,0)).rgb+texture2D(t,u+vec2(0,d.y)).rgb+texture2D(t,u-vec2(0,d.y)).rgb;vec3 e=clamp(o+(o*4.-n)*k,0.,1.);float l=dot(e,vec3(.299,.587,.114));float sat=max(e.r,max(e.g,e.b))-min(e.r,min(e.g,e.b));vec3 q=mix(vec3(l),e,1.+.35*m*(1.-sat));q=mix(q,q*q*(3.-2.*q),.25*m);gl_FragColor=vec4(q,1);}']]){const sh=g.createShader(t);g.shaderSource(sh,code);g.compileShader(sh);g.attachShader(p,sh)}
+g.linkProgram(p);g.useProgram(p);
+g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),g.STATIC_DRAW);
+g.enableVertexAttribArray(0);g.vertexAttribPointer(0,2,g.FLOAT,false,0,0);
+g.bindTexture(g.TEXTURE_2D,g.createTexture());
+for(const [n,v] of [[g.TEXTURE_MIN_FILTER,g.LINEAR],[g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE],[g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE]])g.texParameteri(g.TEXTURE_2D,n,v);
+g.uniform2f(g.getUniformLocation(p,'d'),1/w,1/h);g.uniform1f(g.getUniformLocation(p,'k'),k*.5);g.uniform1f(g.getUniformLocation(p,'m'),m);
+return sample=>{sample.draw(s,0,0,w,h);g.texImage2D(g.TEXTURE_2D,0,g.RGB,g.RGB,g.UNSIGNED_BYTE,src);g.drawArrays(g.TRIANGLE_STRIP,0,4);return c};
+}
+$('go').onclick=async()=>{
+$('go').disabled=true;$('share').hidden=$('out').hidden=true;$('msg').textContent='Procesando… no cierres la app.';
+try{
+const M=Mediabunny;
+if(!window.VideoEncoder)throw new Error('Este iPhone no permite codificar video. Actualiza iOS.');
+const input=new M.Input({source:new M.BlobSource($('file').files[0]),formats:M.ALL_FORMATS});
+const v=await input.getPrimaryVideoTrack();
+const z=Math.min(1,1280/Math.max(v.displayWidth,v.displayHeight)),w=Math.round(v.displayWidth*z/2)*2,h=Math.round(v.displayHeight*z/2)*2;
+const output=new M.Output({format:new M.Mp4OutputFormat({fastStart:'in-memory'}),target:new M.BufferTarget()});
+const end=Math.min(90,await input.computeDuration());
+const cv=await M.Conversion.init({input,output,trim:{start:0,end},
+video:{codec:'avc',bitrate:$('br').value*1e6,frameRate:+$('fps').value,forceTranscode:true,process:sharpener(w,h,+$('sharp').value,+$('col').value),processedWidth:w,processedHeight:h},
+audio:{codec:'aac',bitrate:128000}});
+if(!cv.isValid||cv.discardedTracks.some(d=>d.track.type==='video'))throw new Error('No se puede convertir este video.');
+cv.onProgress=p=>$('pg').value=p;
+await cv.execute();
+result=new File([output.target.buffer],'video-nitido.mp4',{type:'video/mp4'});
+$('out').src=URL.createObjectURL(result);$('out').hidden=$('share').hidden=false;
+$('msg').textContent='Listo: '+(result.size/1e6).toFixed(1)+' MB'+(cv.discardedTracks.length?' (sin audio o alguna pista)':'');
+}catch(e){$('msg').textContent='Error: '+e.message}
+$('go').disabled=false;
+};
+$('share').onclick=async()=>{
+if(navigator.canShare&&navigator.canShare({files:[result]}))await navigator.share({files:[result]}).catch(()=>{});
+else{const a=document.createElement('a');a.href=$('out').src;a.download=result.name;a.click()}
+};
+</script></body></html>
