@@ -377,14 +377,16 @@ const input=new M.Input({source:new M.BlobSource(file),formats:M.ALL_FORMATS});
 const output=new M.Output({format:new M.Mp4OutputFormat({fastStart:writable?false:'in-memory'}),target});
 conv=await M.Conversion.init({input,output,trim:{start,end},
 video:{codec:'avc',bitrate:$('br').value*1e6,frameRate:+$('fps').value||undefined,forceTranscode:true,processedWidth:f.w,processedHeight:f.h,process:sample=>f.run((s,...a)=>sample.draw(s,...a))},
-audio:$('mute').checked?{discard:true}:window.AudioEncoder?{codec:'aac',bitrate:128000}:{codec:'aac'}});
+audio:{discard:true}});
 if(!conv.isValid||conv.discardedTracks.some(d=>d.track.type=='video'))throw new Error('Tu dispositivo no puede convertir este video. Prueba con 720p.');
 const t=Date.now();
 conv.onProgress=p=>{$('pg').style.width=p*100+'%';const left=(Date.now()-t)/1000*(1-p)/(p||1);$('msg').textContent=`${T('Procesando')} ${Math.round(p*100)}% · ${Math.ceil(left/60)} min. ${T('No cierres la app.')}`};
 if(canceled)throw 0;
 await conv.execute();
-const data=writable?await handle.getFile():target.buffer;
-done(data,'mp4');if(!$('mute').checked&&conv.discardedTracks.length)$('msg').textContent=T('Listo, pero sin audio.');
+let data=writable?await handle.getFile():target.buffer,sound='';
+if(!$('mute').checked){const res=await addSound(data,start,end);data=res.data;sound=res.sound}
+if(canceled)throw 0;
+done(data,'mp4');if(sound===null)$('msg').textContent=T('Listo, pero sin audio.');else if(sound)$('saved').textContent+=' '+T('Sonido: ')+sound;
 navigator.vibrate?.(200)
 }catch(e){writable?.abort().catch(()=>{});$('pg').style.width=0;$('msg').textContent='';if(!canceled)fail(e.message)}
 lock?.release();busy=false;$('go').hidden=false;$('stop').hidden=true;$('file').disabled=false;document.body.classList.remove('busy')};
@@ -587,5 +589,68 @@ estimate();paint()},true);
 // un cambio manual quita la marca
 document.addEventListener('input',e=>{if(e.target.closest('#adj')||['size','fps','br'].includes(e.target.id))unmark()});
 $('looks').addEventListener('click',unmark);$('zero').addEventListener('click',unmark);
+</script>
+<script>
+Object.assign(EN,{'Preparando el sonido…':'Preparing audio…','Grabando el sonido…':'Recording audio…','Sonido: ':'Audio: '});
+// En iPhone el audio solo arranca si se prepara en el mismo toque
+let actx,player;
+document.addEventListener('click',e=>{if(!e.target.closest('#go')||!file||img||busy)return;
+try{actx||=new(window.AudioContext||window.webkitAudioContext)();actx.resume();
+if(!player){player=document.createElement('video');player.playsInline=true;player.preload='auto';player.node=actx.createMediaElementSource(player)}
+player.src=vid.src;player.play().then(()=>{if(!player.recording)player.pause()}).catch(()=>{})}catch{}},true);
+const note=t=>{$('msg').textContent=$('ltxt').textContent=T(t)};
+const stopped=()=>{if(canceled)throw 0};
+const limit=(p,ms)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error('timeout')),ms))]);
+function cut(buf,start,end){const r=buf.sampleRate,a=Math.floor(start*r),n=Math.min(buf.length,Math.ceil(end*r))-a;if(n<r/20)throw new Error('sin muestras');
+const ch=Math.min(2,buf.numberOfChannels),out=actx.createBuffer(ch,n,r);for(let c=0;c<ch;c++)out.copyToChannel(buf.getChannelData(c).subarray(a,a+n),c);return out}
+// método 1: decodificador del sistema (rápido)
+async function decoded(start,end){const bytes=await file.arrayBuffer();const b=await limit(new Promise((ok,no)=>actx.decodeAudioData(bytes,ok,no)),60000);
+if(b.duration<end-.5)throw new Error('audio incompleto');return cut(b,start,end)}
+// método 2: reproducir el video por dentro y grabar su sonido (tiempo real)
+async function played(start,end){note('Grabando el sonido…');await actx.resume();
+const r=actx.sampleRate,total=Math.ceil((end-start)*r),out=actx.createBuffer(2,total,r),p=actx.createScriptProcessor(4096,2,2),z=actx.createGain();z.gain.value=0;
+let n=0,peak=0,timer;player.recording=true;
+try{if(player.readyState<1)await limit(new Promise(ok=>player.onloadedmetadata=ok),10000);
+await limit(new Promise(ok=>{player.onseeked=ok;player.currentTime=start||.001}),10000);
+player.node.connect(p);p.connect(z).connect(actx.destination);
+await new Promise((ok,no)=>{p.onaudioprocess=e=>{if(player.paused||player.seeking||n>=total)return;const len=Math.min(4096,total-n);
+for(let c=0;c<2;c++){const d=e.inputBuffer.getChannelData(c).subarray(0,len);out.copyToChannel(d,c,n);for(let i=0;i<len;i+=64)peak=Math.max(peak,Math.abs(d[i]))}n+=len};
+let last=-1,still=0;timer=setInterval(()=>{if(canceled)return no(0);if(n>=total||player.ended)return ok();
+still=player.currentTime==last?still+1:0;last=player.currentTime;if(still>20)no(new Error('reproducción detenida'))},250);
+player.play().catch(no)})}
+finally{clearInterval(timer);player.pause();player.recording=false;try{player.node.disconnect();p.disconnect()}catch{}}
+if(n<total*.9||peak===0)throw new Error('grabación vacía');return out}
+// guarda el sonido en AAC
+async function toAAC(buf){const M=Mediabunny;
+if(window.AudioEncoder&&(await AudioEncoder.isConfigSupported({codec:'mp4a.40.2',sampleRate:buf.sampleRate,numberOfChannels:buf.numberOfChannels,bitrate:128000})).supported){
+const target=new M.BufferTarget(),o=new M.Output({format:new M.Mp4OutputFormat(),target}),src=new M.AudioBufferSource({codec:'aac',bitrate:128000});
+o.addAudioTrack(src);await o.start();await src.add(buf);await o.finalize();return new Blob([target.buffer])}
+// iPhone sin AudioEncoder: grabador del sistema
+if(!window.MediaRecorder||!MediaRecorder.isTypeSupported('audio/mp4;codecs=mp4a.40.2'))throw new Error('sin codificador AAC');
+note('Grabando el sonido…');await actx.resume();
+const dest=actx.createMediaStreamDestination(),node=actx.createBufferSource(),rec=new MediaRecorder(dest.stream,{mimeType:'audio/mp4;codecs=mp4a.40.2',audioBitsPerSecond:128000}),parts=[];
+node.buffer=buf;node.connect(dest);rec.ondataavailable=e=>parts.push(e.data);
+const end=new Promise(ok=>rec.onstop=ok);node.onended=()=>setTimeout(()=>rec.stop(),200);rec.start();node.start();
+await limit(end,buf.duration*1000+10000);stopped();return new Blob(parts)}
+// une el video mejorado con el sonido sin volver a comprimirlos
+async function join(video,audio,from,to){const M=Mediabunny,open=b=>new M.Input({source:new M.BlobSource(b),formats:M.ALL_FORMATS});
+const vt=await open(new Blob([video])).getPrimaryVideoTrack(),at=await open(audio).getPrimaryAudioTrack();
+let handle,w;try{handle=await(await navigator.storage.getDirectory()).getFileHandle('final.mp4',{create:true});w=await handle.createWritable()}catch{}
+const target=w?new M.StreamTarget(w,{chunked:true}):new M.BufferTarget(),o=new M.Output({format:new M.Mp4OutputFormat({fastStart:w?false:'in-memory'}),target});
+const vs=new M.EncodedVideoPacketSource(vt.codec),as=new M.EncodedAudioPacketSource(at.codec);o.addVideoTrack(vs);o.addAudioTrack(as);await o.start();
+const vm={decoderConfig:await vt.getDecoderConfig()},am={decoderConfig:await at.getDecoderConfig()};
+const vi=new M.EncodedPacketSink(vt).packets(),ai=new M.EncodedPacketSink(at).packets();
+const nextA=async()=>{for(;;){const{value:p,done}=await ai.next();if(done||p.timestamp>=to)return null;if(p.timestamp>=from)return p.clone({timestamp:p.timestamp-from})}};
+let v=(await vi.next()).value,a=await nextA(),count=0;
+while(v||a){stopped();if(v&&(!a||v.timestamp<=a.timestamp)){await vs.add(v,vm);v=(await vi.next()).value}else{await as.add(a,am);count++;a=await nextA()}}
+await o.finalize();if(!count)throw new Error('sin audio');
+return{data:w?await handle.getFile():target.buffer,sound:await at.getCodecParameterString()}}
+async function addSound(video,start,end){
+const track=await new Mediabunny.Input({source:new Mediabunny.BlobSource(file),formats:Mediabunny.ALL_FORMATS}).getPrimaryAudioTrack();
+if(!track)return{data:video,sound:''};
+note('Preparando el sonido…');
+for(const get of[decoded,played]){try{stopped();const aac=await toAAC(await get(start,end));return await join(video,aac,0,end-start)}catch(e){if(canceled)throw 0;console.warn(get.name,e)}}
+// último recurso: copiar el audio original tal como está
+try{return await join(video,file,start,end)}catch(e){if(canceled)throw 0;console.warn('copia',e);return{data:video,sound:null}}}
 </script>
 </body></html>
