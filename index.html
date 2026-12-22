@@ -1,67 +1,185 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>VideoNítido</title>
-<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png">
+<title>Veltrix Enganche</title>
+<meta name="theme-color" content="#4b32e6">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <style>
-[hidden]{display:none!important}body{margin:0;background:#0f0f12;color:#eee;font:16px system-ui;padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));max-width:500px;margin:auto}
-input,select,button{width:100%;box-sizing:border-box;font:inherit;margin:6px 0 14px}
-button{padding:14px;border:0;border-radius:12px;background:#25d366;color:#000;font-weight:600}button:disabled{opacity:.4}
-video,progress{width:100%}video{max-height:45vh}
+:root{color-scheme:light;--bg:#f3f3fa;--card:#fff;--tx:#15132b;--mu:#66637f;--ln:#dddbea;--ac:#4b32e6;--hi:#c8ff3d}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0d0c17;--card:#181628;--tx:#f1f0fa;--mu:#a3a0bd;--ln:#2e2b47;--ac:#7b66ff}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0d0c17;--card:#181628;--tx:#f1f0fa;--mu:#a3a0bd;--ln:#2e2b47;--ac:#7b66ff}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);transition:background .3s}
+header,main,footer{max-width:1040px;margin:auto;padding:14px 16px}
+header{display:flex;gap:10px;align-items:center}header img{width:44px;border-radius:12px}h1{font-size:1.25rem;margin:0;flex:1;letter-spacing:-.02em}h2{font-size:1rem;margin:0 0 10px}
+main{display:grid;gap:16px}@media(min-width:760px){main{grid-template-columns:1.15fr 1fr;align-items:start}.left{position:sticky;top:12px}}
+section{background:var(--card);border:1px solid var(--ln);border-radius:20px;padding:16px;margin-bottom:14px;animation:in .45s ease both}
+@keyframes in{from{opacity:0;transform:translateY(12px)}}
+button,select,input{font:inherit;color:inherit}
+button,select,input[type=number]{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:10px 14px}
+button{cursor:pointer;font-weight:600;transition:transform .12s,filter .2s}button:hover{filter:brightness(1.08)}button:active{transform:scale(.96)}button:disabled{opacity:.45;cursor:default}
+.main{background:var(--ac);border-color:var(--ac);color:#fff;width:100%;padding:15px;margin-top:8px}
+:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+#drop{display:block;border:2px dashed var(--ac);border-radius:20px;padding:36px 16px;text-align:center;cursor:pointer;margin-bottom:14px;transition:.25s}#drop.over,#drop:hover{background:var(--card);transform:scale(1.015)}
+.stage{position:relative;margin:auto;width:fit-content;max-width:100%}canvas#pv,video{display:block;max-width:100%;max-height:55vh;margin:auto;border-radius:12px}
+#line{position:absolute;top:0;bottom:0;width:3px;background:var(--hi);pointer-events:none}
+input[type=range]{width:100%;accent-color:var(--ac)}
+label{display:block;margin:8px 0}label span{float:right;color:var(--mu)}
+label select,label input[type=number]{width:100%}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1}
+small,#msg,#info{color:var(--mu)}
+.bar{height:12px;background:var(--ln);border-radius:9px;overflow:hidden;margin-top:12px}.bar i{display:block;height:100%;width:0;background:var(--ac);transition:width .3s}
+.busy .bar i{background:repeating-linear-gradient(45deg,var(--ac) 0 10px,#9a88ff 10px 20px);animation:move 1s linear infinite}@keyframes move{to{background-position:28px 0}}
+#upd{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));max-width:420px;margin:auto;z-index:5;background:var(--card);border:2px solid var(--ac);border-radius:16px;padding:12px;animation:in .4s}
+#off{position:fixed;inset:0;z-index:9;background:var(--bg);display:grid;place-content:center;text-align:center;padding:30px}
+dialog{background:var(--card);color:var(--tx);border:1px solid var(--ln);border-radius:20px;max-width:340px}dialog[open]{animation:in .3s}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
-<h1>VideoNítido</h1>
-<input type="file" id="file" accept="video/*">
-<label>Nitidez<input type="range" id="sharp" min="0" max="1" step="0.1" value="0.5"></label>
-<label>Color natural<input type="range" id="col" min="0" max="1" step="0.1" value="0.5"></label>
-<label>Fotogramas<select id="fps"><option value="120">120 fps (no recomendado para estados)</option><option value="60" selected>60 fps</option><option value="30">30 fps (más calidad por cuadro)</option></select></label>
-<label>Bitrate<select id="br"><option value="3">3 Mbps (archivo ligero)</option><option value="5" selected>5 Mbps</option><option value="8">8 Mbps (archivo grande)</option></select></label>
-<button id="go" disabled>Mejorar video</button>
-<progress id="pg" max="1" value="0"></progress><p id="msg">Elige un video. Se usan los primeros 90 segundos.</p>
-<video id="out" controls playsinline hidden></video>
-<button id="share" hidden>Guardar o compartir</button>
+<header><img src="icon-192.png" alt=""><h1>Veltrix Enganche</h1><button id="inst">Instalar app</button></header>
+<main>
+<div class="left">
+<label id="drop"><b>Elige o arrastra un video</b><br><small>Máximo 10 minutos</small><input type="file" id="file" accept="video/*" hidden></label>
+<section id="prev" hidden><h2>Antes y después</h2><div class="stage"><canvas id="pv"></canvas><div id="line"></div></div>
+<label>Comparar<input type="range" id="split" min="0" max="100" value="50"></label>
+<label>Momento del video<input type="range" id="seek" min="0" max="1" step="0.01" value="0"></label><p id="info"></p></section>
+<section id="res" hidden><h2>Tu video mejorado</h2><video id="out" controls playsinline></video><div class="row"><button id="share" class="main">Guardar o compartir</button></div></section>
+</div>
+<div>
+<section><h2>Estilos rápidos</h2><div class="row" id="presets"><button data-p="estado">Estados</button><button data-p="reels">Reels y TikTok</button><button data-p="max">Máxima calidad</button><button data-p="light">Ligero</button></div></section>
+<section id="adj"><h2>Imagen</h2></section>
+<section><h2>Exportación</h2>
+<label>Resolución<select id="size"><option value="854">480p</option><option value="1280" selected>720p</option><option value="1920">1080p</option></select></label>
+<label>Formato<select id="ratio"><option value="0">Original</option><option value="0.5625">9:16 vertical</option><option value="1">1:1 cuadrado</option><option value="0.8">4:5</option></select></label>
+<label>Fotogramas<select id="fps"><option value="30">30 fps</option><option value="60" selected>60 fps</option></select></label>
+<label>Calidad<select id="br"><option value="2">2 Mbps (ligero)</option><option value="3">3 Mbps</option><option value="5" selected>5 Mbps</option><option value="8">8 Mbps</option><option value="12">12 Mbps</option></select></label>
+<div class="row"><label>Inicio (segundos)<input type="number" id="t0" min="0" step="0.1" value="0"></label><label>Final (segundos)<input type="number" id="t1" min="0" step="0.1"></label></div>
+<label><input type="checkbox" id="mute"> Quitar el sonido</label>
+<label><input type="checkbox" id="flip"> Voltear como espejo</label>
+<button id="go" class="main" disabled>Mejorar video</button><button id="stop" class="main" hidden>Cancelar</button>
+<div class="bar"><i id="pg"></i></div><p id="msg" role="status">Elige un video para empezar.</p></section>
+<section><h2>Ajustes</h2>
+<label>Tema<select id="theme"><option value="">Automático (como el teléfono)</option><option value="light">Claro</option><option value="dark">Oscuro</option></select></label>
+<div class="row"><button id="check">Buscar actualización</button><button id="reset">Restablecer ajustes</button></div></section>
+</div></main>
+<footer><small>Tus videos se procesan en tu dispositivo y no se suben a internet.</small></footer>
+<div id="upd" hidden>Hay una nueva versión. <button id="reload">Actualizar ahora</button></div>
+<div id="off" hidden><h2>Sin conexión</h2><p>La página web necesita internet. Instala la app para usarla sin conexión.</p></div>
+<dialog id="help"><h2>Instalar la app</h2><p id="how"></p><form method="dialog"><button class="main">Entendido</button></form></dialog>
 <script src="mb.js"></script>
 <script>
-const $=i=>document.getElementById(i);let result;
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
-$('file').onchange=()=>{$('go').disabled=!$('file').files[0]};
-function sharpener(w,h,k,m){
-const c=document.createElement('canvas');c.width=w;c.height=h;
-const src=document.createElement('canvas');src.width=w;src.height=h;const s=src.getContext('2d');
-const g=c.getContext('webgl');if(!g)throw new Error('WebGL no disponible');
+const $=i=>document.getElementById(i),MAX=600,vid=document.createElement('video');
+vid.muted=true;vid.playsInline=true;vid.preload='auto';
+let file,dur=0,dim,result,conv,canceled,busy,filter;
+const ADJ={sharp:['Nitidez',0,1,.5],col:['Color natural',0,1,.5],bri:['Brillo',-.3,.3,0],con:['Contraste',.7,1.4,1],sat:['Saturación',0,1.8,1],warm:['Calidez',-.15,.15,0]};
+for(const[id,[n,a,b,d]]of Object.entries(ADJ))$('adj').insertAdjacentHTML('beforeend',`<label>${n}<span></span><input type="range" id="${id}" min="${a}" max="${b}" step="0.05" value="${d}"></label>`);
+const KEYS=[...Object.keys(ADJ),'size','ratio','fps','br','mute','flip','theme'];
+const get=id=>$(id).type=='checkbox'?$(id).checked:$(id).value;
+const set=(id,v)=>$(id).type=='checkbox'?$(id).checked=v:$(id).value=v;
+const DEF=Object.fromEntries(KEYS.map(k=>[k,get(k)]));
+const PRE={estado:{size:'1280',fps:'30',br:'3',sharp:.6,col:.5},reels:{size:'1920',ratio:'0.5625',fps:'60',br:'8',sharp:.6,col:.7},max:{size:'1920',fps:'60',br:'12',sharp:.5},light:{size:'854',fps:'30',br:'2'}};
+function apply(o){for(const k in o)set(k,o[k]);changed()}
+function changed(){
+document.documentElement.dataset.theme=$('theme').value;
+for(const k in ADJ)$(k).previousElementSibling.textContent=(+$(k).value).toFixed(2);
+try{localStorage.setItem('veltrix',JSON.stringify(Object.fromEntries(KEYS.map(k=>[k,get(k)]))))}catch{}
+filter=null;preview();estimate()}
+function makeFilter(max){
+const r=+$('ratio').value||dim[0]/dim[1],src0=dim[0]/dim[1];
+let W=dim[0],H=dim[1];if(r<src0)W=H*r;else H=W/r;
+const z=Math.min(1,max/Math.max(W,H)),w=Math.round(W*z/2)*2,h=Math.round(H*z/2)*2;
+const src=document.createElement('canvas'),c=document.createElement('canvas');src.width=c.width=w;src.height=c.height=h;
+const s=src.getContext('2d'),g=c.getContext('webgl');if(!g)throw new Error('Tu navegador no tiene WebGL.');
+if($('flip').checked){s.translate(w,0);s.scale(-1,1)}
 const p=g.createProgram();
-for(const [t,code] of [[g.VERTEX_SHADER,'attribute vec2 a;varying vec2 u;void main(){u=vec2(a.x+1.,1.-a.y)/2.;gl_Position=vec4(a,0,1);}'],[g.FRAGMENT_SHADER,'precision mediump float;varying vec2 u;uniform sampler2D t;uniform vec2 d;uniform float k;uniform float m;void main(){vec3 o=texture2D(t,u).rgb;vec3 n=texture2D(t,u+vec2(d.x,0)).rgb+texture2D(t,u-vec2(d.x,0)).rgb+texture2D(t,u+vec2(0,d.y)).rgb+texture2D(t,u-vec2(0,d.y)).rgb;vec3 e=clamp(o+(o*4.-n)*k,0.,1.);float l=dot(e,vec3(.299,.587,.114));float sat=max(e.r,max(e.g,e.b))-min(e.r,min(e.g,e.b));vec3 q=mix(vec3(l),e,1.+.35*m*(1.-sat));q=mix(q,q*q*(3.-2.*q),.25*m);gl_FragColor=vec4(q,1);}']]){const sh=g.createShader(t);g.shaderSource(sh,code);g.compileShader(sh);g.attachShader(p,sh)}
+for(const[t,code]of[[g.VERTEX_SHADER,'attribute vec2 a;varying vec2 u;void main(){u=vec2(a.x+1.,1.-a.y)/2.;gl_Position=vec4(a,0,1);}'],[g.FRAGMENT_SHADER,'precision mediump float;varying vec2 u;uniform sampler2D t;uniform vec2 d;uniform float sharp,col,bri,con,sat,warm;void main(){vec3 o=texture2D(t,u).rgb;vec3 n=texture2D(t,u+vec2(d.x,0)).rgb+texture2D(t,u-vec2(d.x,0)).rgb+texture2D(t,u+vec2(0,d.y)).rgb+texture2D(t,u-vec2(0,d.y)).rgb;vec3 e=clamp(o+(o*4.-n)*sharp*.5,0.,1.);vec3 L=vec3(.299,.587,.114);float s=max(e.r,max(e.g,e.b))-min(e.r,min(e.g,e.b));vec3 q=mix(vec3(dot(e,L)),e,1.+.35*col*(1.-s));q=mix(q,q*q*(3.-2.*q),.25*col);q=(q-.5)*con+.5+bri;q=mix(vec3(dot(q,L)),q,sat)+vec3(warm,0.,-warm);gl_FragColor=vec4(q,1);}']]){const sh=g.createShader(t);g.shaderSource(sh,code);g.compileShader(sh);g.attachShader(p,sh)}
 g.linkProgram(p);g.useProgram(p);
 g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),g.STATIC_DRAW);
 g.enableVertexAttribArray(0);g.vertexAttribPointer(0,2,g.FLOAT,false,0,0);
 g.bindTexture(g.TEXTURE_2D,g.createTexture());
-for(const [n,v] of [[g.TEXTURE_MIN_FILTER,g.LINEAR],[g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE],[g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE]])g.texParameteri(g.TEXTURE_2D,n,v);
-g.uniform2f(g.getUniformLocation(p,'d'),1/w,1/h);g.uniform1f(g.getUniformLocation(p,'k'),k*.5);g.uniform1f(g.getUniformLocation(p,'m'),m);
-return sample=>{sample.draw(s,0,0,w,h);g.texImage2D(g.TEXTURE_2D,0,g.RGB,g.RGB,g.UNSIGNED_BYTE,src);g.drawArrays(g.TRIANGLE_STRIP,0,4);return c};
-}
+for(const n of[g.TEXTURE_MIN_FILTER,g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,n,n==g.TEXTURE_MIN_FILTER?g.LINEAR:g.CLAMP_TO_EDGE);
+g.uniform2f(g.getUniformLocation(p,'d'),1/w,1/h);for(const k in ADJ)g.uniform1f(g.getUniformLocation(p,k),+$(k).value);
+const dw=dim[0]*z,dh=dim[1]*z;
+return{w,h,src,run(draw){draw(s,(w-dw)/2,(h-dh)/2,dw,dh);g.texImage2D(g.TEXTURE_2D,0,g.RGB,g.RGB,g.UNSIGNED_BYTE,src);g.drawArrays(g.TRIANGLE_STRIP,0,4);return c}}}
+function preview(){
+if(!file||busy||vid.readyState<2)return;
+try{filter||=makeFilter(640);const after=filter.run((s,...a)=>s.drawImage(vid,...a));
+const p=$('pv'),x=p.getContext('2d'),f=$('split').value/100;p.width=filter.w;p.height=filter.h;
+x.drawImage(after,0,0);if(f>0)x.drawImage(filter.src,0,0,filter.w*f,filter.h,0,0,filter.w*f,filter.h);
+$('line').style.left=f*100+'%'}catch(e){$('msg').textContent=e.message}}
+function estimate(){if(!file)return;const n=$('t1').value-$('t0').value;
+$('info').textContent=`Duración ${Math.floor(dur/60)}:${String(Math.floor(dur%60)).padStart(2,'0')}, original ${(file.size/1e6).toFixed(1)} MB. Resultado aproximado: ${Math.max(0,(+$('br').value+($('mute').checked?0:.128))*n/8).toFixed(0)} MB.`}
+async function load(f){
+if(!f||busy)return;file=null;$('go').disabled=true;$('prev').hidden=$('res').hidden=true;$('pg').style.width=0;
+$('msg').textContent='Leyendo el video…';
+try{const input=new Mediabunny.Input({source:new Mediabunny.BlobSource(f),formats:Mediabunny.ALL_FORMATS});
+const v=await input.getPrimaryVideoTrack();if(!v)throw new Error('El archivo no tiene video.');
+dur=await input.computeDuration();
+if(dur>MAX+.5)throw new Error('El video dura más de 10 minutos. Recórtalo y vuelve a elegirlo.');
+file=f;dim=[v.displayWidth,v.displayHeight];filter=null;
+$('t0').value=0;$('t1').value=$('t1').max=Math.floor(dur*10)/10;$('seek').max=dur;
+URL.revokeObjectURL(vid.src);vid.src=URL.createObjectURL(f);vid.onloadeddata=()=>{vid.currentTime=Math.min(1,dur/2);$('seek').value=vid.currentTime};
+$('prev').hidden=false;$('go').disabled=false;$('msg').textContent='Video listo.';estimate()}
+catch(e){$('msg').textContent=e.message}}
+vid.onseeked=preview;
+$('file').onchange=e=>{load(e.target.files[0]);e.target.value=''};
+const drop=$('drop');drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');
+drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');load(e.dataTransfer.files[0])};
+$('split').oninput=preview;$('seek').oninput=()=>vid.currentTime=$('seek').value;
+for(const k of KEYS)$(k).addEventListener('input',changed);
+$('t0').oninput=$('t1').oninput=estimate;
+$('presets').onclick=e=>{const p=PRE[e.target.dataset.p];if(p){apply({...DEF,theme:$('theme').value,...p});$('msg').textContent='Estilo aplicado: '+e.target.textContent}};
+$('reset').onclick=()=>apply(DEF);
 $('go').onclick=async()=>{
-$('go').disabled=true;$('share').hidden=$('out').hidden=true;$('msg').textContent='Procesando… no cierres la app.';
+const start=+$('t0').value,end=Math.min(dur,+$('t1').value);
+if(!(start>=0&&end>start))return $('msg').textContent='El final debe ser mayor que el inicio.';
+busy=true;canceled=false;conv=null;$('go').hidden=true;$('stop').hidden=false;$('res').hidden=true;$('file').disabled=true;document.body.classList.add('busy');
+let lock,writable;
 try{
-const M=Mediabunny;
-if(!window.VideoEncoder)throw new Error('Este iPhone no permite codificar video. Actualiza iOS.');
-const input=new M.Input({source:new M.BlobSource($('file').files[0]),formats:M.ALL_FORMATS});
-const v=await input.getPrimaryVideoTrack();
-const z=Math.min(1,1280/Math.max(v.displayWidth,v.displayHeight)),w=Math.round(v.displayWidth*z/2)*2,h=Math.round(v.displayHeight*z/2)*2;
-const output=new M.Output({format:new M.Mp4OutputFormat({fastStart:'in-memory'}),target:new M.BufferTarget()});
-const end=Math.min(90,await input.computeDuration());
-const cv=await M.Conversion.init({input,output,trim:{start:0,end},
-video:{codec:'avc',bitrate:$('br').value*1e6,frameRate:+$('fps').value,forceTranscode:true,process:sharpener(w,h,+$('sharp').value,+$('col').value),processedWidth:w,processedHeight:h},
-audio:{codec:'aac',bitrate:128000}});
-if(!cv.isValid||cv.discardedTracks.some(d=>d.track.type==='video'))throw new Error('No se puede convertir este video.');
-cv.onProgress=p=>$('pg').value=p;
-await cv.execute();
-result=new File([output.target.buffer],'video-nitido.mp4',{type:'video/mp4'});
-$('out').src=URL.createObjectURL(result);$('out').hidden=$('share').hidden=false;
-$('msg').textContent='Listo: '+(result.size/1e6).toFixed(1)+' MB'+(cv.discardedTracks.length?' (sin audio o alguna pista)':'');
-}catch(e){$('msg').textContent='Error: '+e.message}
-$('go').disabled=false;
-};
+lock=await navigator.wakeLock?.request('screen').catch(()=>null);
+if(!window.VideoEncoder)throw new Error('Este navegador no puede crear videos. Actualiza el sistema o usa Chrome.');
+const M=Mediabunny,f=makeFilter(+$('size').value);
+let handle;try{handle=await(await navigator.storage.getDirectory()).getFileHandle('salida.mp4',{create:true});writable=await handle.createWritable()}catch{}
+const target=writable?new M.StreamTarget(writable,{chunked:true}):new M.BufferTarget();
+const input=new M.Input({source:new M.BlobSource(file),formats:M.ALL_FORMATS});
+const output=new M.Output({format:new M.Mp4OutputFormat({fastStart:writable?false:'in-memory'}),target});
+conv=await M.Conversion.init({input,output,trim:{start,end},
+video:{codec:'avc',bitrate:$('br').value*1e6,frameRate:+$('fps').value,forceTranscode:true,processedWidth:f.w,processedHeight:f.h,process:sample=>f.run((s,...a)=>sample.draw(s,...a))},
+audio:$('mute').checked?{discard:true}:{codec:'aac',bitrate:128000}});
+if(!conv.isValid||conv.discardedTracks.some(d=>d.track.type=='video'))throw new Error('Tu dispositivo no puede convertir este video. Prueba con 720p.');
+const t=Date.now();
+conv.onProgress=p=>{$('pg').style.width=p*100+'%';const left=(Date.now()-t)/1000*(1-p)/(p||1);$('msg').textContent=`Procesando ${Math.round(p*100)}%. Faltan ${Math.ceil(left/60)} min aprox. No cierres la app.`};
+if(canceled)throw 0;
+await conv.execute();
+const data=writable?await handle.getFile():target.buffer;
+result=new File([data],'veltrix-enganche.mp4',{type:'video/mp4'});
+URL.revokeObjectURL($('out').src);$('out').src=URL.createObjectURL(result);$('res').hidden=false;
+$('msg').textContent=`Listo: ${(result.size/1e6).toFixed(1)} MB${!$('mute').checked&&conv.discardedTracks.length?' (no se pudo incluir el audio)':''}`;
+navigator.vibrate?.(200)
+}catch(e){writable?.abort().catch(()=>{});$('pg').style.width=0;$('msg').textContent=canceled?'Cancelado.':'Error: '+e.message}
+lock?.release();busy=false;$('go').hidden=false;$('stop').hidden=true;$('file').disabled=false;document.body.classList.remove('busy')};
+$('stop').onclick=()=>{canceled=true;conv?.cancel()};
 $('share').onclick=async()=>{
-if(navigator.canShare&&navigator.canShare({files:[result]}))await navigator.share({files:[result]}).catch(()=>{});
-else{const a=document.createElement('a');a.href=$('out').src;a.download=result.name;a.click()}
-};
+if(navigator.canShare?.({files:[result]}))await navigator.share({files:[result]}).catch(()=>{});
+else{const a=document.createElement('a');a.href=$('out').src;a.download=result.name;a.click()}};
+const app=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+let prompt_;$('inst').hidden=!!app;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompt_=e});
+addEventListener('appinstalled',()=>$('inst').hidden=true);
+$('inst').onclick=async()=>{if(prompt_){prompt_.prompt();await prompt_.userChoice;prompt_=null}else{$('how').textContent=/iPad|iPhone|Macintosh/.test(navigator.userAgent)?'En Safari toca Compartir y luego "Agregar a inicio".':'Abre el menú del navegador y toca "Instalar app" o "Agregar a pantalla principal".';$('help').showModal()}};
+const net=()=>$('off').hidden=app||navigator.onLine;
+addEventListener('offline',net);addEventListener('online',()=>{net();update()});net();
+// Compara los archivos de GitHub Pages con los guardados
+async function update(manual){
+if(!window.caches||!navigator.onLine){if(manual)$('msg').textContent='Necesitas internet para buscar actualizaciones.';return}
+try{const cache=await caches.open('veltrix'),files=['./','index.html','mb.js','manifest.json','icon.png','icon-192.png'];
+let changedFiles=false;const fresh=[];
+for(const f of files){const r=await fetch(f,{cache:'no-store'});if(!r.ok)throw 0;const old=await cache.match(f);
+if(old){const[a,b]=await Promise.all([old.text(),r.clone().text()]);if(a!==b)changedFiles=true}fresh.push([f,r])}
+for(const[f,r]of fresh)await cache.put(f,r);
+if(changedFiles)$('upd').hidden=false;else if(manual)$('msg').textContent='Ya tienes la última versión.'}
+catch{if(manual)$('msg').textContent='No se pudo comprobar. Intenta más tarde.'}}
+$('check').onclick=()=>update(true);$('reload').onclick=()=>{if(!busy)location.reload()};
+try{const o=JSON.parse(localStorage.getItem('veltrix'));for(const k in o)if(KEYS.includes(k))set(k,o[k])}catch{}
+changed();
+if('serviceWorker'in navigator){navigator.serviceWorker.register('sw.js');navigator.serviceWorker.ready.then(()=>update())}
 </script></body></html>
